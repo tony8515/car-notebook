@@ -50,6 +50,57 @@ CATEGORY_LABEL["sports"] = "운동";
 const BUCKET = "receipts"; // ✅ 반드시 소문자 receipts
 const LAST_TRIP_KEY = "car_notebook_selected_trip_name";
 
+function parseCost(value: string): number {
+  const cleaned = value.trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(cleaned)) return NaN;
+  return Number(cleaned);
+}
+
+function toggleCostSign(value: string): string {
+  const cleaned = value.trim();
+  return cleaned.startsWith("-") ? cleaned.slice(1) : "-" + cleaned.replace(/^\+/, "");
+}
+
+function formatMoney(value: number): string {
+  return (Math.abs(value) < 0.005 ? 0 : value).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+  });
+}
+
+// Keep decimal keyboards on phones, including those without a minus key.
+function CostInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label="금액($)"
+          placeholder="금액($) *필수"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="flex-1 border p-2 rounded"
+        />
+        <button
+          type="button"
+          aria-label="금액 부호 전환"
+          onClick={() => onChange(toggleCostSign(value))}
+        >
+          +/−
+        </button>
+      </div>
+      <div className="text-sm text-gray-600">돌려받은 금액은 -60.00처럼 입력하거나 +/− 버튼을 누르세요.</div>
+    </div>
+  );
+}
+
 // A full-width, vertical Trip list works better on phones than a native datalist.
 function TripPicker({
   id,
@@ -358,7 +409,7 @@ const f = await compressReceipt(files[i]);
   async function handleSave() {
     setError("");
 
-    if (!cost) {
+    if (!cost.trim()) {
       setError("금액을 입력하세요.");
       return;
     }
@@ -367,8 +418,8 @@ const f = await compressReceipt(files[i]);
       return;
     }
 
-    const costNum = Number(cost);
-    if (!Number.isFinite(costNum) || costNum < 0) {
+    const costNum = parseCost(cost);
+    if (!Number.isFinite(costNum)) {
       setError("금액을 올바른 숫자로 입력하세요.");
       return;
     }
@@ -466,7 +517,7 @@ const f = await compressReceipt(files[i]);
     if (!editingId) return;
     setError("");
 
-    if (!eCost) {
+    if (!eCost.trim()) {
       setError("금액을 입력하세요.");
       return;
     }
@@ -475,8 +526,8 @@ const f = await compressReceipt(files[i]);
       return;
     }
 
-    const costNum = Number(eCost);
-    if (!Number.isFinite(costNum) || costNum < 0) {
+    const costNum = parseCost(eCost);
+    if (!Number.isFinite(costNum)) {
       setError("금액을 올바른 숫자로 입력하세요.");
       return;
     }
@@ -664,7 +715,7 @@ const f = await compressReceipt(files[i]);
   }, [records, selectedMonth]);
 
   const monthTotal = useMemo(() => {
-    return filtered.reduce((sum, r) => sum + (Number(r.cost) || 0), 0).toFixed(2);
+    return filtered.reduce((sum, r) => sum + (Number(r.cost) || 0), 0);
   }, [filtered]);
 
   // Annual category totals include every expense, regardless of Trip or selected month.
@@ -699,9 +750,6 @@ const f = await compressReceipt(files[i]);
 
   const annualTotal = annualCategories.reduce((sum, group) => sum + group.total, 0);
   const annualCount = annualCategories.reduce((sum, group) => sum + group.items.length, 0);
-  function money(value: number) {
-    return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
 
   // All-time trip totals, independent of the selected month.
   // Empty trip name is a separate "unassigned" group so old records remain visible.
@@ -735,7 +783,7 @@ const f = await compressReceipt(files[i]);
         <div className="text-sm text-gray-600">월별 지출 기록</div>
       </div>
 
-      <h2 className="text-xl font-bold">이번달 합계: ${monthTotal}</h2>
+      <h2 className="text-xl font-bold">이번달 합계: {formatMoney(monthTotal)}</h2>
 
       <div>
         <label className="block text-sm mb-1">월 선택</label>
@@ -767,7 +815,7 @@ const f = await compressReceipt(files[i]);
           </div>
         </div>
         <p className="category-annual-total">
-          {selectedYear}년 전체 합계: <strong>{"$" + money(annualTotal)}</strong>
+          {selectedYear}년 전체 합계: <strong>{formatMoney(annualTotal)}</strong>
           <span> ({annualCount}건)</span>
         </p>
         {annualCount === 0 && (
@@ -784,7 +832,7 @@ const f = await compressReceipt(files[i]);
               <span className="category-name">
                 {group.label} <small>({group.items.length}건)</small>
               </span>
-              <strong>{"$" + money(group.total)} <span aria-hidden="true">{expandedCategory === group.key ? "▲" : "▼"}</span></strong>
+              <strong>{formatMoney(group.total)} <span aria-hidden="true">{expandedCategory === group.key ? "▲" : "▼"}</span></strong>
             </button>
             {expandedCategory === group.key && (
               <div className="category-details">
@@ -808,7 +856,7 @@ const f = await compressReceipt(files[i]);
                         </div>
                       )}
                     </div>
-                    <strong>{"$" + money(Number(item.cost) || 0)}</strong>
+                    <strong>{formatMoney(Number(item.cost) || 0)}</strong>
                   </div>
                 ))}
               </div>
@@ -900,7 +948,7 @@ const f = await compressReceipt(files[i]);
                 onClick={() => setExpandedTrip(expandedTrip === trip.name ? null : trip.name)}
               >
                 <span>{trip.name || "Trip 미지정"} <small>({trip.items.length}건)</small></span>
-                <strong>${trip.total.toFixed(2)} {expandedTrip === trip.name ? "▲" : "▼"}</strong>
+                <strong>{formatMoney(trip.total)} {expandedTrip === trip.name ? "▲" : "▼"}</strong>
               </button>
               {expandedTrip === trip.name && (
                 <div className="trip-details">
@@ -914,7 +962,7 @@ const f = await compressReceipt(files[i]);
                           <a href={item.receipt_urls[0]} target="_blank" rel="noreferrer">영수증 보기</a>
                         ) : null}
                       </div>
-                      <strong>${Number(item.cost || 0).toFixed(2)}</strong>
+                      <strong>{formatMoney(Number(item.cost) || 0)}</strong>
                     </div>
                   ))}
                 </div>
@@ -976,14 +1024,7 @@ const f = await compressReceipt(files[i]);
           />
         )}
 
-        <input
-          type="number"
-          inputMode="decimal"
-          placeholder="금액($) *필수"
-          value={cost}
-          onChange={(e) => setCost(e.target.value)}
-          className="w-full border p-2 rounded"
-        />
+        <CostInput value={cost} onChange={setCost} />
 
         <input
           placeholder="장소"
@@ -1057,7 +1098,7 @@ const f = await compressReceipt(files[i]);
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      {r.date} · {CATEGORY_LABEL[r.category] ?? r.category} · ${r.cost}
+                      {r.date} · {CATEGORY_LABEL[r.category] ?? r.category} · {formatMoney(Number(r.cost) || 0)}
                       {r.category === "fuel_oil_tire" && r.odometer != null ? ` · ${r.odometer} mi` : ""}
                     </div>
                     <div className="flex gap-2">
@@ -1135,14 +1176,7 @@ const f = await compressReceipt(files[i]);
                     />
                   )}
 
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    placeholder="금액($) *필수"
-                    value={eCost}
-                    onChange={(e) => setECost(e.target.value)}
-                    className="w-full border p-2 rounded"
-                  />
+                  <CostInput value={eCost} onChange={setECost} />
 
                   <input
                     placeholder="장소"
